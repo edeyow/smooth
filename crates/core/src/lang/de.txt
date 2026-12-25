@@ -258,6 +258,7 @@ Normal = Normal
 Large = Groß
 Larger = Sehr groß
 Clock = Uhr
+Show seconds = Sekunden anzeigen
 Week starts on Monday = Woche beginnt am Montag
 Start with Windows = Mit Windows starten
 Replace the taskbar = Taskleiste ersetzen

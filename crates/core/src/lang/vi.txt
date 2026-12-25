@@ -261,6 +261,7 @@ Normal = Bình thường
 Large = Lớn
 Larger = Rất lớn
 Clock = Đồng hồ
+Show seconds = Hiển thị giây
 Week starts on Monday = Tuần bắt đầu vào thứ Hai
 Start with Windows = Khởi động cùng Windows
 Replace the taskbar = Thay thế thanh tác vụ

@@ -258,6 +258,7 @@ Normal = Normální
 Large = Velká
 Larger = Větší
 Clock = Hodiny
+Show seconds = Zobrazit sekundy
 Week starts on Monday = Týden začíná v pondělí
 Start with Windows = Spouštět s Windows
 Replace the taskbar = Nahradit hlavní panel

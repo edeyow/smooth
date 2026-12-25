@@ -258,6 +258,7 @@ Normal = Normál
 Large = Nagy
 Larger = Nagyobb
 Clock = Óra
+Show seconds = Másodpercek megjelenítése
 Week starts on Monday = A hét hétfőn kezdődik
 Start with Windows = Indítás a Windows-szal
 Replace the taskbar = A tálca lecserélése

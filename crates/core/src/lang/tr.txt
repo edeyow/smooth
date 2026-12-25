@@ -260,6 +260,7 @@ Normal = Normal
 Large = Büyük
 Larger = Daha büyük
 Clock = Saat
+Show seconds = Saniyeyi göster
 Week starts on Monday = Hafta pazartesi başlasın
 Start with Windows = Windows ile başlat
 Replace the taskbar = Görev çubuğunun yerini al

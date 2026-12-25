@@ -259,6 +259,7 @@ Normal = 보통
 Large = 크게
 Larger = 더 크게
 Clock = 시계
+Show seconds = 초 표시
 Week starts on Monday = 월요일부터 한 주 시작
 Start with Windows = Windows 시작 시 실행
 Replace the taskbar = 작업 표시줄 대체

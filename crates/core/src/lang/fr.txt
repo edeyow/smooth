@@ -258,6 +258,7 @@ Normal = Normale
 Large = Grande
 Larger = Très grande
 Clock = Horloge
+Show seconds = Afficher les secondes
 Week starts on Monday = La semaine commence le lundi
 Start with Windows = Lancer avec Windows
 Replace the taskbar = Remplacer la barre des tâches
