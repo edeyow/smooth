@@ -205,9 +205,33 @@ impl App {
             }
             Act::NoteOpen(id) => {
                 let note = self.st.notes.iter().find(|n| n.id == id).or(self.st.toast.as_ref().map(|t| &t.note)).cloned();
-                self.dismiss(id);
-                if let Some(n) = note.filter(|n| !n.aumid.is_empty()) {
-                    self.app(&self.st.sender(&n), at.monitor);
+                if self.st.toast.as_ref().is_some_and(|t| t.note.id == id) {
+                    self.st.toast = None;
+                }
+                self.st.notes.retain(|n| n.id != id);
+                self.dirty |= topic::NOTES;
+                if let Some(n) = note {
+                    // Activate the real (hidden) Windows toast first so apps receive their deep-link callback
+                    // (exact Discord channel, Brave tab, T3 Code thread, etc.) before dismissing.
+                    if !notify::activate(&n.title, &n.body) {
+                        let _ = self.to.notes.send(notify::Cmd::Remove(id));
+                        let t3_link = n
+                            .aumid
+                            .eq_ignore_ascii_case("com.t3tools.t3code")
+                            .then(|| {
+                                let root = smooth_platform::agents::root()?;
+                                let rows = smooth_platform::agents::read(&root)?;
+                                let title = n.body.lines().next().unwrap_or("").trim();
+                                let row = rows.into_iter().find(|r| !title.is_empty() && r.title.trim() == title)?;
+                                smooth_platform::agents::link(&root, &row.id)
+                            })
+                            .flatten();
+                        if let Some(link) = t3_link {
+                            self.act(Act::Url(link), at);
+                        } else if !n.aumid.is_empty() {
+                            self.app(&self.st.sender(&n), at.monitor);
+                        }
+                    }
                     self.close(false);
                 }
             }

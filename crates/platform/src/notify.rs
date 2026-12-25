@@ -11,9 +11,15 @@ use std::sync::OnceLock;
 use std::time::Duration;
 use windows::core::*;
 use windows::Win32::Foundation::HWND;
-use windows::Win32::UI::Accessibility::{SetWinEventHook, UnhookWinEvent, HWINEVENTHOOK};
+use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED};
+use windows::Win32::System::Variant::VARIANT;
+use windows::Win32::UI::Accessibility::{
+    CUIAutomation, IUIAutomation, IUIAutomationElement, IUIAutomationInvokePattern, SetWinEventHook, TreeScope_Descendants, UnhookWinEvent, HWINEVENTHOOK, UIA_AutomationIdPropertyId,
+    UIA_InvokePatternId,
+};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetClassNameW, GetMessageW, GetWindowTextW, GetWindowThreadProcessId, ShowWindowAsync, CHILDID_SELF, EVENT_OBJECT_SHOW, EVENT_OBJECT_UNCLOAKED, MSG, OBJID_WINDOW, SW_HIDE, WINEVENT_OUTOFCONTEXT,
+    AllowSetForegroundWindow, FindWindowW, GetClassNameW, GetMessageW, GetWindowTextW, GetWindowThreadProcessId, ShowWindowAsync, ASFW_ANY, CHILDID_SELF, EVENT_OBJECT_SHOW, EVENT_OBJECT_UNCLOAKED,
+    MSG, OBJID_WINDOW, SW_HIDE, WINEVENT_OUTOFCONTEXT,
 };
 use windows::UI::Notifications::Management::*;
 use windows::UI::Notifications::*;
@@ -25,6 +31,62 @@ static NUDGE: OnceLock<std::sync::Mutex<Sender<Cmd>>> = OnceLock::new();
 /// while Smooth is showing its own notification card, without disabling notification delivery.
 pub fn suppress(on: bool) {
     SUPPRESS.store(on, Relaxed);
+}
+
+/// Invoke Windows' real (hidden) toast banner via UI Automation so the app receives its
+/// genuine activation callback (opening the exact Discord channel, browser tab, or thread).
+pub fn activate(title: &str, body: &str) -> bool {
+    let mut found = HWND::default();
+    for name in [w!("New notification"), w!("Nowe powiadomienie")] {
+        if let Ok(h) = unsafe { FindWindowW(w!("Windows.UI.Core.CoreWindow"), name) } {
+            if !h.is_invalid() {
+                found = h;
+                break;
+            }
+        }
+    }
+    if found.is_invalid() {
+        return false;
+    }
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        let Ok(uia): Result<IUIAutomation> = CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER) else {
+            return false;
+        };
+        let Ok(root) = uia.ElementFromHandle(found) else {
+            return false;
+        };
+        let Ok(cond) = uia.CreatePropertyCondition(UIA_AutomationIdPropertyId, &VARIANT::from("NormalToastView")) else {
+            return false;
+        };
+        let Ok(list) = root.FindAll(TreeScope_Descendants, &cond) else {
+            return false;
+        };
+        let count = list.Length().unwrap_or(0);
+        if count <= 0 {
+            return false;
+        }
+        let needle_title = title.trim();
+        let needle_body = body.lines().next().unwrap_or("").trim();
+        let mut pick: Option<IUIAutomationElement> = None;
+        for i in 0..count {
+            let Ok(el) = list.GetElement(i) else { continue };
+            let name = el.CurrentName().map(|s| s.to_string()).unwrap_or_default();
+            if (!needle_title.is_empty() && name.contains(needle_title)) || (!needle_body.is_empty() && name.contains(needle_body)) {
+                pick = Some(el);
+                break;
+            }
+        }
+        if pick.is_none() && count == 1 {
+            pick = list.GetElement(0).ok();
+        }
+        let Some(el) = pick else { return false };
+        let Ok(pat): Result<IUIAutomationInvokePattern> = el.GetCurrentPatternAs(UIA_InvokePatternId) else {
+            return false;
+        };
+        let _ = AllowSetForegroundWindow(ASFW_ANY);
+        pat.Invoke().is_ok()
+    }
 }
 
 fn is_toast_banner(h: HWND) -> bool {
