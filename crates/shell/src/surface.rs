@@ -1,6 +1,6 @@
 //! A piece of glass together with what is in it. Painting happens only here; everything that
 //! moves is handed to the compositor.
-use crate::state::{Act, Field, State, What};
+use crate::state::{Field, State, What};
 use crate::ui::{draw_sprite, Ctx, Drawn, Out, Spot, Sprite, Ui};
 use crate::views;
 use smooth_compose::glass::{fade, go, scale, zoom};
@@ -630,8 +630,8 @@ impl Page {
         let k = cx.scale;
         let glow = p.and_then(|p| {
             let s = self.spot(p)?;
-            // Keep the frame when Windows has disabled the lens, and keep press and focus feedback.
-            if cx.st.cfg.bar.magnify && !cx.motion.reduced && s.pic.is_some() && matches!(s.act, Act::App(_)) {
+            // Start and the app icons share the lens. Keep their press and keyboard feedback.
+            if s.pic.is_some() && cx.st.cfg.bar.magnify && !cx.motion.reduced {
                 return None;
             }
             Some((p, s.r, s.glow?))
