@@ -5,11 +5,78 @@ use smooth_core::toast::{face, lines, Face};
 use std::collections::HashSet;
 use std::ffi::CStr;
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
+use std::sync::OnceLock;
 use std::time::Duration;
 use windows::core::*;
+use windows::Win32::Foundation::HWND;
+use windows::Win32::UI::Accessibility::{SetWinEventHook, UnhookWinEvent, HWINEVENTHOOK};
+use windows::Win32::UI::WindowsAndMessaging::{
+    GetClassNameW, GetMessageW, GetWindowTextW, GetWindowThreadProcessId, ShowWindowAsync, CHILDID_SELF, EVENT_OBJECT_SHOW, EVENT_OBJECT_UNCLOAKED, MSG, OBJID_WINDOW, SW_HIDE, WINEVENT_OUTOFCONTEXT,
+};
 use windows::UI::Notifications::Management::*;
 use windows::UI::Notifications::*;
+
+static SUPPRESS: AtomicBool = AtomicBool::new(false);
+static NUDGE: OnceLock<std::sync::Mutex<Sender<Cmd>>> = OnceLock::new();
+
+/// Hide Windows' own floating toast banner window (`ShellExperienceHost` `"New notification"`)
+/// while Smooth is showing its own notification card, without disabling notification delivery.
+pub fn suppress(on: bool) {
+    SUPPRESS.store(on, Relaxed);
+}
+
+fn is_toast_banner(h: HWND) -> bool {
+    unsafe {
+        let mut cls = [0u16; 64];
+        let n = GetClassNameW(h, &mut cls) as usize;
+        if &cls[..n] != w!("Windows.UI.Core.CoreWindow").as_wide() {
+            return false;
+        }
+        let mut title = [0u16; 64];
+        let tn = GetWindowTextW(h, &mut title) as usize;
+        let title = String::from_utf16_lossy(&title[..tn]);
+        if !matches!(title.as_str(), "New notification" | "Nowe powiadomienie") {
+            return false;
+        }
+        let mut pid = 0;
+        GetWindowThreadProcessId(h, Some(&mut pid));
+        crate::util::process_path(pid).is_some_and(|p| p.to_lowercase().ends_with("\\shellexperiencehost.exe"))
+    }
+}
+
+unsafe extern "system" fn banner_hook(_: HWINEVENTHOOK, _: u32, h: HWND, obj: i32, child: i32, _: u32, _: u32) {
+    if obj != OBJID_WINDOW.0 || child != CHILDID_SELF as i32 || h.is_invalid() {
+        return;
+    }
+    if is_toast_banner(h) {
+        if SUPPRESS.load(Relaxed) {
+            unsafe {
+                let _ = ShowWindowAsync(h, SW_HIDE);
+            }
+        }
+        if let Some(tx) = NUDGE.get().and_then(|m| m.lock().ok()) {
+            let _ = tx.send(Cmd::Look);
+        }
+    }
+}
+
+fn watch_banners(tx: Sender<Cmd>) {
+    let _ = NUDGE.set(std::sync::Mutex::new(tx));
+    crate::util::thread("toast-banner", move || unsafe {
+        let h1 = SetWinEventHook(EVENT_OBJECT_SHOW, EVENT_OBJECT_SHOW, None, Some(banner_hook), 0, 0, WINEVENT_OUTOFCONTEXT);
+        let h2 = SetWinEventHook(EVENT_OBJECT_UNCLOAKED, EVENT_OBJECT_UNCLOAKED, None, Some(banner_hook), 0, 0, WINEVENT_OUTOFCONTEXT);
+        let mut m = MSG::default();
+        while GetMessageW(&mut m, None, 0, 0).as_bool() {}
+        if !h1.is_invalid() {
+            let _ = UnhookWinEvent(h1);
+        }
+        if !h2.is_invalid() {
+            let _ = UnhookWinEvent(h2);
+        }
+    });
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Note {
@@ -88,6 +155,7 @@ fn ask(n: &UserNotification) -> Result<Note> {
 
 pub fn start(post: Post<Event>) -> Sender<Cmd> {
     let (tx, rx) = channel();
+    watch_banners(tx.clone());
     crate::util::thread("notifications", move || {
         let Ok(l) = UserNotificationListener::Current() else { return post(Event::Denied) };
         let allowed = |s: Result<UserNotificationListenerAccessStatus>| s.is_ok_and(|s| s == UserNotificationListenerAccessStatus::Allowed);
@@ -99,9 +167,10 @@ pub fn start(post: Post<Event>) -> Sender<Cmd> {
         let (mut looked, mut late): (Vec<u32>, u32) = (vec![], 0);
         let mut seen: Option<HashSet<u32>> = None;
         loop {
-            // The change event only works for packaged apps, so look every now and then.
-            // One look costs well under a millisecond when nothing changed.
-            match rx.recv_timeout(Duration::from_millis(1500)) {
+            // The change event only works for packaged apps, so look every now and then,
+            // and retry quickly when a banner just arrived before wpndatabase.db committed.
+            let wait = if late > 0 { Duration::from_millis(120) } else { Duration::from_millis(1500) };
+            match rx.recv_timeout(wait) {
                 Ok(Cmd::Remove(id)) => {
                     let _ = l.RemoveNotification(id);
                 }

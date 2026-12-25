@@ -242,6 +242,7 @@ impl App {
             clips: jobs::clips(&link),
             loader: Loader::new(&link),
         };
+        notify::suppress(!run.trial && st.cfg.alerts.in_pill);
         let mut a = App {
             gfx,
             st,
@@ -1857,6 +1858,7 @@ impl App {
         if !now.alerts.shots || !now.feeds.clipboard {
             self.drop_shot();
         }
+        notify::suppress(!self.run.trial && now.alerts.in_pill);
         if was.weather.town != now.weather.town {
             self.st.weather = None;
             self.st.towns.clear();
