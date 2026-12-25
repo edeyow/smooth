@@ -1,6 +1,6 @@
 //! What makes the bar feel alive: coming out from under the pointer, icons that give way and hop,
 //! light spreading from a click. All of it runs in the compositor. Sizes are physical pixels.
-use crate::glass::{fade, go, scale, single, span, ui_color, Glass, SHADOW_COLOR};
+use crate::glass::{fade, go, scale, single, span, ui_color, Glass};
 use crate::{Bitmap, Gfx, Painter};
 use smooth_motion::Spring;
 use smooth_shapes::color::Color;
@@ -109,7 +109,7 @@ fn afloat(gfx: &Rc<Gfx>, w: f32, h: f32, k: f32, draw: impl Fn(&mut Painter)) ->
     l.paint(w / k, h / k, k, draw)?;
     let shadow = c.CreateDropShadow()?;
     shadow.SetMask(l.brush())?;
-    shadow.SetColor(ui_color(SHADOW_COLOR))?;
+    shadow.SetColor(ui_color(Color::BLACK))?;
     shadow.SetBlurRadius(36.0 * k)?;
     shadow.SetOffset(Vector3 { X: 0.0, Y: 4.0 * k, Z: 0.0 })?;
     shadow.SetOpacity(0.20)?;

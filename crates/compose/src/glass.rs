@@ -59,8 +59,6 @@ impl GlassStyle {
     }
 }
 
-pub(crate) const SHADOW_COLOR: Color = smooth_shapes::color::rgb(0x505050);
-
 fn shadow_pixels(n: u32, reach: f32, corner: f32, strength: f32) -> Vec<u8> {
     let half = n as f32 / 2.0;
     let edge = half - reach;
@@ -73,9 +71,8 @@ fn shadow_pixels(n: u32, reach: f32, corner: f32, strength: f32) -> Vec<u8> {
             // A single Gaussian fade, effectively transparent at the texture boundary.
             let distance = d.max(0.0) / (reach * 0.30);
             let a = (0.20 * strength * (-0.5 * distance * distance).exp()).clamp(0.0, 1.0);
-            let premul = |v: f32| (v * a * 255.0).round() as u8;
-            let c = SHADOW_COLOR;
-            out.extend_from_slice(&[premul(c.b), premul(c.g), premul(c.r), premul(1.0)]);
+            // Only black avoids brightening even the darkest backgrounds.
+            out.extend_from_slice(&[0, 0, 0, (a * 255.0).round() as u8]);
         }
     }
     out
