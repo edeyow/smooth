@@ -55,7 +55,7 @@ impl App {
             }
             Act::Close => self.close(true),
 
-            Act::App(id) => self.app(&id),
+            Act::App(id) => self.app(&id, at.monitor),
             Act::Windows(id) => self.open(What::Windows(id), Some(at.monitor), Some(at.from)),
             Act::Launch(id) => self.launch(id, false),
             Act::Admin(id) => self.launch(id, true),
@@ -99,7 +99,7 @@ impl App {
                 c.bar.icons.remove(&id);
             }),
             Act::CloseApp(id) => {
-                for h in self.windows_of(&id) {
+                for h in self.windows_of(&id, at.monitor) {
                     wins::close(h);
                 }
             }
@@ -202,7 +202,7 @@ impl App {
                 let note = self.st.notes.iter().find(|n| n.id == id).or(self.st.toast.as_ref().map(|t| &t.note)).cloned();
                 self.dismiss(id);
                 if let Some(n) = note.filter(|n| !n.aumid.is_empty()) {
-                    self.app(&self.st.sender(&n));
+                    self.app(&self.st.sender(&n), at.monitor);
                     self.close(false);
                 }
             }
@@ -398,12 +398,12 @@ impl App {
         }
     }
 
-    fn windows_of(&self, id: &str) -> Vec<isize> {
-        self.st.tasks.iter().find(|t| t.id == id).map(|t| t.windows.clone()).unwrap_or_default()
+    fn windows_of(&self, id: &str, monitor: isize) -> Vec<isize> {
+        self.st.windows_on(id, monitor).iter().map(|w| w.hwnd).collect()
     }
     /// A click on an app: start it, bring it forward, put it away, or go to its next window.
-    fn app(&mut self, id: &str) {
-        let w = self.windows_of(id);
+    fn app(&mut self, id: &str, monitor: isize) {
+        let w = self.windows_of(id, monitor);
         let front = w.iter().position(|h| *h == self.st.active);
         let away = front.is_some_and(|i| self.st.wins.iter().any(|x| x.hwnd == w[i] && x.minimized));
         let Some(first) = w.first().copied() else {

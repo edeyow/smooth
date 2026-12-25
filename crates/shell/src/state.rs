@@ -2,7 +2,7 @@
 use smooth_compose::Bitmap;
 use smooth_core::agents::{Agent, Phase};
 use smooth_core::color::{Color, Palette};
-use smooth_core::config::{Agents, Config, Island};
+use smooth_core::config::{Agents, AppsOn, Config, Island};
 use smooth_core::date::Date;
 use smooth_core::edit::TextBox;
 use smooth_core::feeds::{Town, Weather};
@@ -412,6 +412,8 @@ pub struct State {
     pub wifi_ask: Option<String>,
     pub switch: Vec<isize>,
     pub monitor: isize,
+    /// The main one of the screens with a bar.
+    pub main: isize,
     pub claude_ready: bool,
     pub autostart: bool,
 }
@@ -489,6 +491,7 @@ impl State {
             wifi_ask: None,
             switch: vec![],
             monitor: 0,
+            main: 0,
             claude_ready: false,
             autostart: false,
         }
@@ -545,6 +548,28 @@ impl State {
     }
     pub fn pins(&self) -> &[String] {
         self.cfg.bar.pins.as_deref().unwrap_or(&self.taskbar_pins)
+    }
+    /// Whether the bar of a screen leaves out what is on the others.
+    fn own_only(&self, monitor: isize) -> bool {
+        let b = &self.cfg.bar;
+        b.all_screens && (b.apps_on == AppsOn::Own || b.apps_on == AppsOn::MainAndOwn && monitor != self.main)
+    }
+    /// The app buttons of one screen.
+    pub fn tasks_on(&self, monitor: isize) -> Vec<Task> {
+        if !self.own_only(monitor) {
+            return self.tasks.clone();
+        }
+        smooth_core::tasks::only(&self.tasks, monitor == self.main, |h| self.wins.iter().any(|w| w.hwnd == h && w.monitor == monitor))
+    }
+    /// The windows an app button of that screen stands for, front to back. If they are all elsewhere, those.
+    pub fn windows_on(&self, id: &str, monitor: isize) -> Vec<&os::wins::Win> {
+        let all: Vec<_> = self.wins.iter().filter(|w| self.owner.get(&w.hwnd).is_some_and(|o| o == id)).collect();
+        let own: Vec<_> = all.iter().copied().filter(|w| w.monitor == monitor).collect();
+        if own.is_empty() || !self.own_only(monitor) {
+            all
+        } else {
+            own
+        }
     }
     pub fn pill(&self) -> Pill {
         let now = Instant::now();
@@ -616,6 +641,29 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_second_screen_shows_what_is_on_it() {
+        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, polish: false });
+        st.main = 1;
+        for (hwnd, id, monitor) in [(10, "a", 1), (11, "a", 2), (12, "b", 1)] {
+            st.wins.push(os::wins::Win { hwnd, title: "x".into(), aumid: id.into(), exe: String::new(), pid: 1, minimized: false, monitor });
+            st.owner.insert(hwnd, id.into());
+        }
+        let task = |id: &str, windows: &[isize], pinned| Task { id: id.into(), windows: windows.to_vec(), pinned };
+        st.tasks = vec![task("pin", &[], true), task("a", &[10, 11], false), task("b", &[12], false)];
+        let shown = |st: &State, m| st.tasks_on(m).iter().map(|t| format!("{}{}", t.id, t.windows.len())).collect::<Vec<_>>().join(" ");
+        let windows = |st: &State, id, m| st.windows_on(id, m).iter().map(|w| w.hwnd).collect::<Vec<_>>();
+        assert_eq!((shown(&st, 1), shown(&st, 2)), ("pin0 a2 b1".into(), "pin0 a2 b1".into()));
+        st.cfg.bar.apps_on = AppsOn::MainAndOwn;
+        assert_eq!((shown(&st, 1), shown(&st, 2)), ("pin0 a2 b1".into(), "a1".into()));
+        assert_eq!((windows(&st, "a", 1), windows(&st, "a", 2)), (vec![10, 11], vec![11]));
+        assert_eq!(windows(&st, "b", 2), [12], "better the one elsewhere than a second one");
+        st.cfg.bar.apps_on = AppsOn::Own;
+        assert_eq!((shown(&st, 1), shown(&st, 2)), ("pin0 a1 b1".into(), "a1".into()));
+        // With a single bar nothing may go missing.
+        st.cfg.bar.all_screens = false;
+        assert_eq!(shown(&st, 1), "pin0 a2 b1");
+    }
     #[test]
     fn a_holiday_lasts_all_day() {
         let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, polish: false });

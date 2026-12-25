@@ -381,7 +381,7 @@ pub fn game_running() -> bool {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Change {
-    /// Something appeared, disappeared, moved between desktops or was minimised.
+    /// Something appeared, disappeared, moved between desktops, was dropped somewhere or minimised.
     List,
     /// The window in front moved or changed size; only with `FOLLOW`.
     Moved,
@@ -409,8 +409,8 @@ pub fn watch(post: Post<Change>) {
         }
         let what = match ev {
             EVENT_SYSTEM_FOREGROUND => return follow(h),
-            EVENT_SYSTEM_MOVESIZEEND if !FOLLOW.load(Relaxed) => return,
-            EVENT_SYSTEM_MOVESIZEEND => Change::Moved,
+            // It may be on another screen now, which changes the list.
+            EVENT_SYSTEM_MOVESIZEEND => Change::List,
             EVENT_OBJECT_LOCATIONCHANGE => {
                 let now = Instant::now();
                 if unsafe { GetAncestor(h, GA_ROOT) } != h || MOVED.get().is_some_and(|t| now - t < MOVES) {
