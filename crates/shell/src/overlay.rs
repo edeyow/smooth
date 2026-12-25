@@ -169,7 +169,9 @@ pub struct Overlay {
 
 impl Overlay {
     pub fn new(gfx: &Rc<Gfx>, st: &State, m: &Monitor) -> Result<Overlay> {
-        let (show, input) = win::pair(m.x, m.y, m.w, m.h)?;
+        // Keep the overlay 1 px narrower than the monitor so Windows does not treat the
+        // topmost WS_POPUP window as a full-screen app (QUNS_BUSY) and suppress toast banners.
+        let (show, input) = win::pair(m.x, m.y, (m.w - 1).max(1), m.h)?;
         Self::inside(gfx, st, m, show, input).inspect_err(|_| {
             win::destroy(input);
             win::destroy(show);
