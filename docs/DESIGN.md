@@ -43,8 +43,13 @@ A `Glass` is a backdrop, a tint, a rim, a shadow and content. All of them are ti
 set**: x, y, width, height, corner radius. The springs run on those numbers. The parts cannot drift apart while the shape
 changes, because none of them has a size of its own.
 
-Three backdrops: *live* (blurred windows behind, from the host backdrop brush), *wallpaper* (a blurred picture painted once, the
-cheapest that still looks like glass) and *solid* (also used when Windows is told to show no transparency).
+Five backdrops: *live* (blurred windows behind, from the host backdrop brush), *acrylic* (the same brush, evened out in lightness as Windows
+does it), *mica* (the wallpaper as Windows blurs it for its own windows), *wallpaper* (a blurred picture painted once, the
+cheapest that still looks like glass) and *solid* (also used when Windows is told to show no transparency, or has no brush for Mica).
+
+Mica and acrylic are made from the brushes of the compositor, not with `DWMWA_SYSTEMBACKDROP_TYPE`: that fills a whole window, and ours cover the
+screen. A brush follows the shape like every other part. The blend that evens out the lightness is called *color* in the compositor and
+*luminosity* in Direct2D; the two have the names the other way round.
 
 The live backdrop shows what is behind the *window*, never the glass below in the same window. So a menu, which opens over panels, has a second
 blur between backdrop and tint that takes care of those (`Glass::over`).
