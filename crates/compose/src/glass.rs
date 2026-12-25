@@ -35,6 +35,10 @@ pub fn span(d: Duration) -> TimeSpan {
 pub enum Backdrop {
     /// What is behind the window, blurred live by the compositor.
     Live,
+    /// The same, evened out the way Windows does it for its menus.
+    Acrylic,
+    /// The wallpaper behind the window, blurred by Windows itself. Needs no picture of ours.
+    Mica,
     /// The wallpaper, blurred once. Placed at the origin of the overlay.
     Wallpaper(CompositionBrush),
     Solid,
@@ -206,6 +210,16 @@ impl Glass {
         Ok(x)
     }
 
+    /// What is behind, made as light as `tone`, so that text is readable on any of it.
+    fn even(&self, behind: &CompositionBackdropBrush, tone: Color) -> Result<CompositionEffectBrush> {
+        let c = &self.gfx.compositor;
+        let source = |n: &HSTRING| CompositionEffectSourceParameter::Create(n)?.cast::<IGraphicsEffectSource>();
+        let brush = c.CreateEffectFactory(&Effect::luminosity(source(h!("behind"))?, source(h!("tone"))?))?.CreateBrush()?;
+        brush.SetSourceParameter(h!("behind"), behind)?;
+        brush.SetSourceParameter(h!("tone"), &c.CreateColorBrushWithColor(ui_color(tone))?)?;
+        Ok(brush)
+    }
+
     pub fn style(&self, s: &GlassStyle, p: &Palette) -> Result<()> {
         let c = &self.gfx.compositor;
         match &s.backdrop {
@@ -217,11 +231,17 @@ impl Glass {
                 brush.SetSourceParameter(h!("behind"), &c.CreateHostBackdropBrush()?)?;
                 self.backdrop.SetBrush(&brush)?;
             }
+            Backdrop::Acrylic => self.backdrop.SetBrush(&self.even(&c.CreateHostBackdropBrush()?, p.solid.alpha(if p.dark { 0.96 } else { 0.85 }))?)?,
+            // Windows may have no such brush to give; its own windows are of one colour then.
+            Backdrop::Mica => match c.TryCreateBlurredWallpaperBackdropBrush() {
+                Ok(b) => self.backdrop.SetBrush(&self.even(&b, p.solid)?)?,
+                Err(_) => self.backdrop.SetBrush(&c.CreateColorBrushWithColor(ui_color(p.solid))?)?,
+            },
             Backdrop::Wallpaper(b) => self.backdrop.SetBrush(b)?,
             Backdrop::Solid => self.backdrop.SetBrush(&c.CreateColorBrushWithColor(ui_color(p.solid))?)?,
         }
         if let Some(f) = &*self.frost.borrow() {
-            let live = matches!(s.backdrop, Backdrop::Live);
+            let live = matches!(s.backdrop, Backdrop::Live | Backdrop::Acrylic);
             if live {
                 let src = CompositionEffectSourceParameter::Create(h!("below"))?;
                 let brush = c.CreateEffectFactory(&Effect::blur(src.cast::<IGraphicsEffectSource>()?, s.shadow_reach * 0.6))?.CreateBrush()?;

@@ -4,6 +4,7 @@ use windows::core::*;
 use windows::Foundation::{IPropertyValue, PropertyValue};
 use windows::Graphics::Effects::{IGraphicsEffect, IGraphicsEffectSource, IGraphicsEffectSource_Impl, IGraphicsEffect_Impl};
 use windows::Win32::Foundation::E_INVALIDARG;
+use windows::Win32::Graphics::Direct2D::Common::*;
 use windows::Win32::Graphics::Direct2D::*;
 use windows::Win32::System::WinRT::Graphics::Direct2D::*;
 
@@ -27,12 +28,16 @@ impl Effect {
         // Deviation, optimisation (balanced), border (hard: no transparent edge creeping in).
         Effect { id: CLSID_D2D1GaussianBlur, values: vec![Value::F32(sigma), Value::U32(1), Value::U32(1)], sources: vec![source] }.into()
     }
-
     /// Keep the blurred silhouette only outside the original opaque mask.
     pub fn outer_shadow(mask: IGraphicsEffectSource, sigma: f32) -> Result<IGraphicsEffect> {
         let blur = Self::blur(mask.clone(), sigma);
         let mode = Common::D2D1_COMPOSITE_MODE_DESTINATION_OUT;
         Ok(Effect { id: CLSID_D2D1Composite, values: vec![Value::U32(mode.0 as u32)], sources: vec![blur.cast()?, mask] }.into())
+    }
+    /// `source` as light as `tone`, as far as `tone` is opaque; its colours stay.
+    pub fn luminosity(source: IGraphicsEffectSource, tone: IGraphicsEffectSource) -> IGraphicsEffect {
+        // The compositor has the names of these two the wrong way round, unlike Direct2D itself.
+        Effect { id: CLSID_D2D1Blend, values: vec![Value::U32(D2D1_BLEND_MODE_COLOR.0 as u32)], sources: vec![source, tone] }.into()
     }
 }
 
