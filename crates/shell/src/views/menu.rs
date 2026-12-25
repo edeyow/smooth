@@ -27,6 +27,30 @@ pub fn question(st: &State, id: &str) -> String {
     };
     tr("Uninstall {}?").replace("{}", &name)
 }
+/// Whether an app id refers to Remote Desktop Connection (`mstsc.exe`).
+fn is_rdp(st: &State, id: &str) -> bool {
+    let mstsc = |s: &str| s.to_lowercase().ends_with("mstsc.exe");
+    mstsc(id)
+        || st.app(id).is_some_and(|a| mstsc(&a.target) || a.id.to_lowercase().contains("mstsc"))
+        || st.wins.iter().any(|w| st.owner.get(&w.hwnd).is_some_and(|o| o == id) && mstsc(&w.exe))
+}
+
+fn rdp_items(st: &State, id: &str) -> Vec<Option<Item>> {
+    if !is_rdp(st, id) {
+        return vec![];
+    }
+    let hosts = smooth_platform::apps::rdp_recent(5);
+    if hosts.is_empty() {
+        return vec![];
+    }
+    let mut v = vec![Some(Item { glyph: QUESTION, label: tr("Recent").into(), act: Act::None, bad: false })];
+    for host in hosts {
+        v.push(Some(Item { glyph: g::SCREEN, label: host.clone(), act: Act::Rdp(host), bad: false }));
+    }
+    v.push(None);
+    v
+}
+
 fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
     let i = |glyph, label: &str, act| Some(Item { glyph, label: label.into(), act, bad: false });
     let bad = |glyph, label: &str, act| Some(Item { glyph, label: label.into(), act, bad: true });
@@ -36,7 +60,7 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
             let windows = st.windows_on(id, monitor).len();
             let open = windows > 0;
             let game = id.starts_with("steam:");
-            let mut v = vec![];
+            let mut v = rdp_items(st, id);
             if open && !game {
                 v.push(i(g::ADD, tr("New window"), Act::NewWindow(id.clone())));
             } else if !open {
@@ -66,7 +90,8 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
         }
         Menu::StartApp(id) => {
             let [run, pins, gone] = search::with_app(st, id);
-            let mut v = vec![i(g::WINDOW, tr("Open"), Act::Launch(id.clone()))];
+            let mut v = rdp_items(st, id);
+            v.push(i(g::WINDOW, tr("Open"), Act::Launch(id.clone())));
             v.extend(run.into_iter().map(|(glyph, label, act)| i(glyph, label, act)));
             v.push(None);
             v.extend(pins.into_iter().map(|(glyph, label, act)| i(glyph, label, act)));

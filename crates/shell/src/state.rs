@@ -149,6 +149,7 @@ pub enum Act {
     Launch(String),
     Admin(String),
     NewWindow(String),
+    Rdp(String),
     Pin(String),
     Unpin(String),
     StartPin(String, bool),

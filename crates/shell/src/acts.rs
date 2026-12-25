@@ -60,6 +60,11 @@ impl App {
             Act::Launch(id) => self.launch(id, false),
             Act::Admin(id) => self.launch(id, true),
             Act::NewWindow(id) => self.launch(id, false),
+            Act::Rdp(host) => {
+                self.expect();
+                self.close(false);
+                util::run("mstsc.exe", &format!("/v:{host}"), false);
+            }
             Act::Pin(id) => {
                 let mut v = self.st.pins().to_vec();
                 if !v.contains(&id) {

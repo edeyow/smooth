@@ -56,6 +56,22 @@ fn own_targets(v: Vec<(App, bool)>) -> Vec<App> {
         .collect()
 }
 
+/// Most recently used Remote Desktop (`mstsc.exe`) hosts from the Windows registry (`MRU0`..`MRU9`).
+pub fn rdp_recent(max: usize) -> Vec<String> {
+    let mut out = vec![];
+    for i in 0..10 {
+        let Some(host) = reg_text(HKEY_CURRENT_USER, r"Software\Microsoft\Terminal Server Client\Default", &format!("MRU{i}")) else { continue };
+        let host = host.trim();
+        if !host.is_empty() && !out.iter().any(|x| x == host) {
+            out.push(host.to_string());
+            if out.len() >= max {
+                break;
+            }
+        }
+    }
+    out
+}
+
 /// Everything in the Start menu's app list.
 pub fn installed() -> Vec<App> {
     let read = || -> Result<Vec<(App, bool)>> {
