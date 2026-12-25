@@ -74,7 +74,8 @@ and values for screen readers, and no movement when Windows is told to show no a
 
 Each of these can be handed back to Windows in the settings.
 
-To show the bar on the main monitor alone, turn off *Settings → Bar → On every screen*.
+To show the bar on the main monitor alone, turn off *Settings → Bar → On every screen*. With a bar on every screen, *Open apps* below it chooses
+whether each shows all open apps or only those with a window on that screen.
 
 ## Your taskbar always comes back
 
