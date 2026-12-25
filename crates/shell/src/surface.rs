@@ -542,6 +542,15 @@ impl Page {
         }
     }
 
+    /// Hover and press share the same fill. Magnified icons move instead, including Start.
+    fn pointer_glow(&self, cx: &Cx, p: Place) -> Option<(Place, Rect, f32)> {
+        let s = self.spot(p)?;
+        if s.pic.is_some() && cx.st.cfg.bar.magnify && !cx.motion.reduced {
+            return None;
+        }
+        Some((p, s.r, s.glow?))
+    }
+
     /// A place gives way under the finger and lights up from there; `None` when it is let go.
     pub fn press(&mut self, cx: &Cx, p: Place, at: Option<(f32, f32)>) -> Result<()> {
         let k = cx.scale;
@@ -554,7 +563,7 @@ impl Page {
             f.squeeze(by, on)?;
         }
         let time = cx.motion.bloom();
-        let Some(((x, y), (r, q))) = at.zip(self.spot(p).and_then(|s| Some((s.r, s.glow?)))).filter(|_| !time.is_zero()) else { return Ok(()) };
+        let Some(((x, y), (_, r, q))) = at.zip(self.pointer_glow(cx, p)).filter(|_| !time.is_zero()) else { return Ok(()) };
         let c = cx.st.pal.glow;
         let light = c.alpha((c.a * 3.2).min(0.5));
         // Above what is painted, below what moves.
@@ -628,14 +637,7 @@ impl Page {
 
     pub fn hover(&mut self, cx: &Cx, p: Option<Place>) -> Result<()> {
         let k = cx.scale;
-        let glow = p.and_then(|p| {
-            let s = self.spot(p)?;
-            // Start and the app icons share the lens. Keep their press and keyboard feedback.
-            if s.pic.is_some() && cx.st.cfg.bar.magnify && !cx.motion.reduced {
-                return None;
-            }
-            Some((p, s.r, s.glow?))
-        });
+        let glow = p.and_then(|p| self.pointer_glow(cx, p));
         let (time, spring) = (cx.motion.content_in().mul_f32(0.6), cx.motion.feedback());
         // Within a list the highlight slides, across the page it does not.
         let near = |f: &Frame, r: Rect| {
