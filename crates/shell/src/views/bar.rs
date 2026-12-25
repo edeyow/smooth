@@ -689,6 +689,73 @@ fn pill(f: &mut Flow, st: &State) {
     }
 }
 
+/// Floating glass notification card anchored at the bottom-right corner.
+const TOAST_W: f32 = 344.0;
+const TOAST_PAD_X: f32 = 14.0;
+const TOAST_PAD_Y: f32 = 13.0;
+const TOAST_AVATAR: f32 = 40.0;
+const TOAST_GAP: f32 = 12.0;
+
+pub fn toast_size(st: &State, sh: &Shared) -> (f32, f32) {
+    let Some(Toast { note: n, .. }) = st.active_toast().or(st.toast.as_ref()) else {
+        return (TOAST_W, 76.0);
+    };
+    let title = if n.title.is_empty() { &n.app } else { &n.title };
+    let show_app = !n.app.is_empty() && n.app != *title;
+    let body = n.body.replace('\n', " · ");
+    let body_w = TOAST_W - TOAST_PAD_X * 2.0 - TOAST_AVATAR - TOAST_GAP;
+    let head_h = if show_app { 16.0 } else { 0.0 };
+    let body_h = if body.is_empty() {
+        0.0
+    } else {
+        sh.measure(&body, 12.5, 400, Some(body_w)).1.clamp(17.0, 36.0)
+    };
+    let h = TOAST_PAD_Y * 2.0 + head_h + 19.0 + if body_h > 0.0 { 3.0 + body_h } else { 0.0 };
+    (TOAST_W, h.max(72.0).ceil())
+}
+
+pub fn toast(ui: &mut Ui) {
+    let Some(t) = ui.st.active_toast().or(ui.st.toast.as_ref()) else { return };
+    let (n, c) = (&t.note, ui.c);
+    let full = ui.p.area();
+    let label = format!("{}: {}. {}", n.app, n.title, n.body);
+    let act = match &t.to {
+        To::Sender => Act::NoteOpen(n.id),
+        To::Thread(id) => Act::Agent(id.clone()),
+        To::Update => Act::Open(What::Update),
+    };
+    ui.spot(full, &label, 20.0, act);
+
+    let mut a = full.inset(TOAST_PAD_X, TOAST_PAD_Y);
+    let left = a.cut_left(TOAST_AVATAR);
+    let icon_r = left.center(TOAST_AVATAR, TOAST_AVATAR);
+    match smooth_core::color::Color::parse(&n.body) {
+        _ if !n.aumid.is_empty() || n.face.is_some() => ui.sender(n, icon_r),
+        Some(picked) => ui.p.fill(icon_r.center(34.0, 34.0), 10.0, picked),
+        None if n.app == smooth_core::APP => super::welcome::mark(ui, icon_r.center(28.0, 28.0)),
+        None => ui.p.icon(g::BELL, icon_r, 20.0, c.dim),
+    }
+    a.cut_left(TOAST_GAP);
+
+    let close = rect(full.right() - TOAST_PAD_X - 24.0, full.y + TOAST_PAD_Y - 2.0, 26.0, 26.0);
+    let title = if n.title.is_empty() { &n.app } else { &n.title };
+    let show_app = !n.app.is_empty() && n.app != *title;
+    let body = n.body.replace('\n', " · ");
+
+    let top_w = (a.w - 30.0).max(80.0);
+    if show_app {
+        let r = a.cut_top(16.0);
+        ui.text(&n.app, rect(r.x, r.y, top_w, r.h), 11.0, 500, c.dim);
+    }
+    let tr_rect = a.cut_top(19.0);
+    ui.text(title, rect(tr_rect.x, tr_rect.y, if show_app { a.w } else { top_w }, tr_rect.h), 13.5, 600, c.text);
+    if !body.is_empty() {
+        a.cut_top(3.0);
+        ui.para(&body, a, 12.5, c.dim);
+    }
+    ui.icon_button(close, g::CLOSE, tr("Dismiss"), Act::NoteDismiss(n.id));
+}
+
 /// `482913` → `482 913`.
 pub fn spaced(d: &str) -> String {
     let n = d.chars().count();
