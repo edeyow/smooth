@@ -93,6 +93,16 @@ pub fn clock(minutes: i64, h24: bool) -> String {
     }
 }
 
+pub fn clock_seconds(local_secs: i64, h24: bool) -> String {
+    let s = local_secs.rem_euclid(DAY);
+    let (h, m, sec) = (s / 3600, s / 60 % 60, s % 60);
+    if h24 {
+        format!("{h}:{m:02}:{sec:02}")
+    } else {
+        format!("{}:{m:02}:{sec:02} {}", if h % 12 == 0 { 12 } else { h % 12 }, if h < 12 { "AM" } else { "PM" })
+    }
+}
+
 /// `1:05`, `1:02:03`.
 pub fn countdown(secs: i64) -> String {
     let s = secs.max(0);
@@ -146,6 +156,10 @@ mod tests {
         assert_eq!(clock(0, false), "12:00 AM");
         assert_eq!(clock(13 * 60 + 5, false), "1:05 PM");
         assert_eq!(clock(13 * 60 + 5, true), "13:05");
+        assert_eq!(clock_seconds(0, false), "12:00:00 AM");
+        assert_eq!(clock_seconds(0, true), "0:00:00");
+        assert_eq!(clock_seconds(13 * 3600 + 5 * 60 + 9, false), "1:05:09 PM");
+        assert_eq!(clock_seconds(13 * 3600 + 5 * 60 + 9, true), "13:05:09");
         assert_eq!(countdown(3723), "1:02:03");
         assert_eq!(span(4 * 3600 + 13 * 60), "4h 13m");
         assert_eq!((span(0), span(4), span(59), span(61), exact(90)), ("0m".into(), "4s".into(), "59s".into(), "1m".into(), "1m 30s".into()));

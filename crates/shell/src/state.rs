@@ -507,6 +507,20 @@ impl State {
     pub fn clock(&self, minutes: i64) -> String {
         smooth_core::date::clock(minutes, self.h24())
     }
+    pub fn bar_clock(&self) -> String {
+        if self.cfg.general.clock_seconds {
+            smooth_core::date::clock_seconds(self.now, self.h24())
+        } else {
+            self.clock(smooth_core::date::minutes(self.now))
+        }
+    }
+    pub fn bar_clock_sample(&self) -> String {
+        if self.cfg.general.clock_seconds {
+            smooth_core::date::clock_seconds(20 * 3600 + 48 * 60 + 48, self.h24())
+        } else {
+            self.clock(20 * 60)
+        }
+    }
     pub fn draft(&self, f: Field) -> &str {
         self.drafts.get(&f).map_or("", |t| t.text.as_str())
     }
