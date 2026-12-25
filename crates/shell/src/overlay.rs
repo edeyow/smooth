@@ -6,6 +6,7 @@ use crate::surface::{px, Cx, Place, Surface};
 use crate::ui::{Ctx, Spot};
 use crate::views;
 use crate::win;
+use smooth_compose::glass::BarShadow;
 use smooth_compose::parts::{Frame, Lens};
 use smooth_compose::play::{Away, Carrier, Held, Touch};
 use smooth_compose::{Backdrop, Bitmap, Gfx, GlassStyle, Layer, Thumbs};
@@ -127,6 +128,7 @@ pub struct Overlay {
     _target: DesktopWindowTarget,
     /// The islands, and what opens above them.
     bars: ContainerVisual,
+    shadow: BarShadow,
     panels: ContainerVisual,
     touch: Touch,
     style: GlassStyle,
@@ -180,6 +182,8 @@ impl Overlay {
         let glow = st.pal.accent;
         let touch = Touch::new(gfx, (620.0 * scale, 150.0 * scale), glow.alpha(0.55))?;
         root.Children()?.InsertAtTop(&touch.visual)?;
+        let shadow = BarShadow::new(c, (m.w as f32, m.h as f32), scale)?;
+        root.Children()?.InsertAtTop(&shadow.visual)?;
         root.Children()?.InsertAtTop(&bars)?;
         root.Children()?.InsertAtTop(&panels)?;
         let o = Overlay {
@@ -191,6 +195,7 @@ impl Overlay {
             gfx: gfx.clone(),
             _target: target,
             bars,
+            shadow,
             panels,
             touch,
             style: GlassStyle::new(gfx, Backdrop::Solid, scale, Self::shadow(st))?,
@@ -350,6 +355,8 @@ impl Overlay {
             self.leaving.push((s, c));
         }
 
+        let islands: Vec<_> = self.bar.iter().filter_map(|(i, s)| Some((&s.glass, &self.carriers.iter().find(|c| c.0 == *i)?.1))).collect();
+        self.shadow.update(&islands, views::bar::PILL_H * self.scale, layout::MARGIN * self.scale, bottom, Self::shadow(st))?;
         if first {
             self.carry(st, motion, None, |i| self.side.shows(i).then_some(true));
         }
@@ -743,7 +750,7 @@ impl Overlay {
 
     /// Finish what was scheduled. Returns when to look again.
     pub fn tick(&mut self, now: Instant) -> Option<Instant> {
-        let mut next: Option<Instant> = None;
+        let mut next = self.shadow.tick(now);
         let mut soon = |t: Option<Instant>| {
             if let Some(t) = t {
                 next = Some(next.map_or(t, |n| n.min(t)));
@@ -808,6 +815,80 @@ impl Drop for Overlay {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "requires an interactive desktop and briefly shows a white test surface"]
+    fn shared_shadow_leaves_the_bar_and_expanded_panel_clear() -> Result<()> {
+        use smooth_compose::glass::{ui_color, Glass, Shape};
+        use windows::Win32::Graphics::Gdi::{GetDC, GetPixel, ReleaseDC};
+        use windows::Win32::System::WinRT::*;
+        use windows::Win32::UI::WindowsAndMessaging::*;
+        use windows_numerics::Vector2;
+        unsafe {
+            RoInitialize(RO_INIT_SINGLETHREADED)?;
+            let _queue =
+                CreateDispatcherQueueController(DispatcherQueueOptions { dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_STA })?;
+            win::register()?;
+            let gfx = Gfx::new()?;
+            let c = &gfx.compositor;
+            let (show, input) = win::pair(80, 80, 480, 320)?;
+            let target = c.cast::<ICompositorDesktopInterop>()?.CreateDesktopWindowTarget(smooth_platform::util::hwnd(show), false)?;
+            let white = c.CreateSpriteVisual()?;
+            white.SetBrush(&c.CreateColorBrushWithColor(ui_color(smooth_core::color::Color::WHITE))?)?;
+            white.SetSize(Vector2 { X: 480.0, Y: 320.0 })?;
+            target.SetRoot(&white)?;
+            let mut shadow = BarShadow::new(c, (480.0, 320.0), 1.0)?;
+            white.Children()?.InsertAtTop(&shadow.visual)?;
+            let mut pieces = vec![];
+            for _ in 0..4 {
+                let g = Glass::new(&gfx, (480.0, 320.0))?;
+                g.show()?;
+                let carrier = Carrier::new(&gfx, &g)?;
+                pieces.push((g, carrier));
+            }
+            let islands: Vec<_> = pieces.iter().map(|(g, c)| (g, c)).collect();
+            win::visible(show, true);
+            for bottom in [true, false] {
+                for expanded in [false, true, false] {
+                    for (i, (g, _)) in islands.iter().enumerate() {
+                        g.set_anchor(0.5, if bottom { 1.0 } else { 0.0 })?;
+                        let shape = if expanded && i == 1 {
+                            Shape { rect: rect(140.0, if bottom { 80.0 } else { 8.0 }, 200.0, 232.0), radius: 28.0 }
+                        } else {
+                            Shape { rect: rect(36.0 + 104.0 * i as f32, if bottom { 269.0 } else { 11.0 }, 96.0, 40.0), radius: 20.0 }
+                        };
+                        g.move_to(shape, None)?;
+                    }
+                    shadow.update(&islands, 46.0, 8.0, bottom, 1.0)?;
+                    shadow.tick(Instant::now() + Duration::from_secs(2));
+                    let until = Instant::now() + Duration::from_millis(350);
+                    while Instant::now() < until {
+                        let mut msg = MSG::default();
+                        while PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
+                            DispatchMessageW(&msg);
+                        }
+                        std::thread::sleep(Duration::from_millis(10));
+                    }
+                    let dc = GetDC(None);
+                    let sample = |x, y| GetPixel(dc, 80 + x, 80 + if bottom { y } else { 319 - y }).0 & 255;
+                    let pixels = [sample(80, 289), sample(136, 289), sample(80, 261), sample(220, 75), sample(220, 85), sample(135, 160), sample(145, 160)];
+                    ReleaseDC(None, dc);
+                    eprintln!("bottom={bottom}, expanded={expanded}, pixels={pixels:?}");
+                    assert_eq!(&pixels[..2], &[255, 255]);
+                    assert!((220..255).contains(&pixels[2]));
+                    if expanded {
+                        assert!(pixels[3] < 255 && pixels[5] < 255);
+                        assert_eq!((pixels[4], pixels[6]), (255, 255));
+                    } else {
+                        assert_eq!(&pixels[3..], &[255; 4]);
+                    }
+                }
+            }
+            win::destroy(input);
+            win::destroy(show);
+            Ok(())
+        }
+    }
     #[test]
     fn the_bar_leaves_only_when_nobody_needs_it() {
         let away = Scene { away: true, ..Default::default() };

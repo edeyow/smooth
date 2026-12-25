@@ -16,6 +16,9 @@ use windows::Graphics::Effects::IGraphicsEffectSource;
 use windows::UI::Composition::*;
 use windows_numerics::{Vector2, Vector3};
 
+mod bar_shadow;
+pub use bar_shadow::BarShadow;
+
 pub fn ui_color(c: Color) -> windows::UI::Color {
     let q = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
     windows::UI::Color { A: q(c.a), R: q(c.r), G: q(c.g), B: q(c.b) }
@@ -90,6 +93,7 @@ pub struct Glass {
     gfx: Rc<Gfx>,
     pub root: ContainerVisual,
     props: CompositionPropertySet,
+    outline: CompositionRoundedRectangleGeometry,
     backdrop: SpriteVisual,
     tint: SpriteVisual,
     shadow: SpriteVisual,
@@ -168,6 +172,7 @@ impl Glass {
             gfx: gfx.clone(),
             root,
             props,
+            outline: geo,
             backdrop,
             tint,
             shadow,
