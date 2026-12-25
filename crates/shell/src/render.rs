@@ -147,6 +147,13 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         "quick" => What::Quick(Quick::Main),
         "wifi" => What::Quick(Quick::Wifi),
         "bluetooth" => What::Quick(Quick::Bluetooth),
+        "mixer" | "mixer-empty" => {
+            st.mixer = true;
+            if name == "mixer-empty" {
+                st.sound.sessions.clear();
+            }
+            What::Quick(Quick::Main)
+        }
         "sound" => What::Quick(Quick::Sound),
         "power" => What::Quick(Quick::Power),
         "weather" => What::Weather,
