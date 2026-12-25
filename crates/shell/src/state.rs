@@ -546,7 +546,12 @@ impl State {
     pub fn pins(&self) -> &[String] {
         self.cfg.bar.pins.as_deref().unwrap_or(&self.taskbar_pins)
     }
+    /// Keep the session current while hidden so switching Music back on works immediately.
+    pub fn visible_track(&self) -> Option<&os::media::Track> {
+        self.track.as_ref().filter(|_| self.cfg.home.media)
+    }
     pub fn pill(&self) -> Pill {
+        let track = self.visible_track();
         let now = Instant::now();
         let toast = self.toast.as_ref().map(|t| t.until).filter(|t| *t > now);
         let shot = self.shot.map(|s| s.until).filter(|t| *t > now);
@@ -561,13 +566,13 @@ impl State {
             Pill::Code
         } else if self.timer.is_some() {
             Pill::Timer
-        } else if self.track.as_ref().is_some_and(|t| t.playing) {
+        } else if track.is_some_and(|t| t.playing) {
             Pill::Media
         } else if let Some(i) = self.next_event() {
             Pill::Next(i)
         } else if !self.busy_agents().is_empty() {
             Pill::Agents
-        } else if self.track.is_some() {
+        } else if track.is_some() {
             Pill::Media
         } else {
             Pill::Idle
@@ -616,6 +621,39 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn music_switch_controls_playing_and_paused_tracks_in_the_pill() {
+        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, polish: false });
+        st.track = Some(os::media::Track {
+            app: "Player".into(),
+            title: "Song".into(),
+            artist: "Artist".into(),
+            cover: None,
+            playing: true,
+            position: 0.0,
+            duration: 90.0,
+            at: Instant::now(),
+            can_next: true,
+            can_prev: true,
+            can_seek: true,
+            sources: 1,
+        });
+        assert_eq!(st.pill(), Pill::Media);
+        st.cfg.home.media = false;
+        assert_eq!(st.pill(), Pill::Idle);
+        st.events.push(Event { title: "Meeting".into(), place: String::new(), start: st.now + 60, end: st.now + 600, all_day: false });
+        assert_eq!(st.pill(), Pill::Next(0));
+        st.cfg.home.media = true;
+        assert_eq!(st.pill(), Pill::Media);
+        st.track.as_mut().unwrap().playing = false;
+        assert_eq!(st.pill(), Pill::Next(0));
+        st.events.clear();
+        assert_eq!(st.pill(), Pill::Media);
+        st.cfg.home.media = false;
+        assert_eq!(st.pill(), Pill::Idle);
+        st.cfg.home.media = true;
+        assert_eq!(st.pill(), Pill::Media);
+    }
     #[test]
     fn a_holiday_lasts_all_day() {
         let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, polish: false });
