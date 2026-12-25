@@ -4,9 +4,9 @@
 use crate::jobs::{Link, Msg};
 use crate::{guard, win};
 use smooth_core::i18n::tr;
-use smooth_core::release::{self, Memory, Release, LARGEST, REPO};
+use smooth_core::release::{Memory, Release, LARGEST};
 use smooth_core::store;
-use smooth_platform::util::{sha256, thread};
+use smooth_platform::util::sha256;
 use smooth_platform::web;
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -15,6 +15,7 @@ use std::time::{Duration, Instant};
 use windows::Win32::System::Threading::{CREATE_NEW_PROCESS_GROUP, CREATE_NO_WINDOW, DETACHED_PROCESS};
 
 /// What came of looking for a new version.
+#[allow(dead_code)]
 pub enum Answer {
     Newest(Release),
     /// There is no release, or none this program could use.
@@ -43,6 +44,7 @@ pub fn clean() {
     }
 }
 
+#[allow(dead_code)]
 /// GitHub shows a private repository only to those who have signed in, and `gh` has, if it is there.
 /// Smooth itself never sees a password or a token.
 fn gh(args: &[&str]) -> Option<Vec<u8>> {
@@ -50,29 +52,16 @@ fn gh(args: &[&str]) -> Option<Vec<u8>> {
     out.status.success().then_some(out.stdout)
 }
 
+/// Disabled in this fork so upstream releases never overwrite the custom build.
 pub fn look(link: &Link) {
-    let link = link.clone();
-    thread("update", move || {
-        let path = format!("repos/{REPO}/releases/latest");
-        let text = match web::get(&format!("https://api.github.com/{path}")) {
-            Err(e) if web::missing(&e) => Ok(gh(&[&path]).map(|b| String::from_utf8_lossy(&b).into_owned())),
-            r => r.map(Some),
-        };
-        link.send(Msg::Release(match text {
-            Ok(t) => t.and_then(|t| release::read(&t)).map_or(Answer::Nothing, Answer::Newest),
-            Err(_) => Answer::Silence,
-        }));
-    });
+    link.send(Msg::Release(Answer::Nothing));
 }
 
-/// Fetch it and put it in place. When that has worked, this program only has to end.
-pub fn fetch(link: &Link, r: Release, trial: bool) {
-    let link = link.clone();
-    thread("update", move || {
-        let done = bytes(&link, &r).and_then(|b| replace(&exe(), &b, &r, trial));
-        link.send(Msg::Updated(done));
-    });
+/// Disabled in this fork.
+pub fn fetch(link: &Link, _r: Release, _trial: bool) {
+    link.send(Msg::Updated(Err("Updates are disabled in this custom build".into())));
 }
+#[allow(dead_code)]
 fn bytes(link: &Link, r: &Release) -> Result<Vec<u8>, String> {
     let mut told = 0;
     let part = |n: usize| {
@@ -95,6 +84,7 @@ fn bytes(link: &Link, r: &Release) -> Result<Vec<u8>, String> {
     Ok(b)
 }
 
+#[allow(dead_code)]
 fn replace(exe: &Path, bytes: &[u8], r: &Release, trial: bool) -> Result<(), String> {
     let (new, old) = (new(exe), old(exe));
     let write = || {
@@ -122,6 +112,7 @@ fn replace(exe: &Path, bytes: &[u8], r: &Release, trial: bool) -> Result<(), Str
     })
 }
 /// What a program answers to `--version`, if it does so within a moment.
+#[allow(dead_code)]
 fn says(exe: &Path) -> Option<String> {
     let mut p = Command::new(exe).arg("--version").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).creation_flags(CREATE_NO_WINDOW.0).spawn().ok()?;
     // Whoever looks for viruses wants to see a new program first, and may take a while.
@@ -197,7 +188,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let exe = dir.join("smooth.exe");
         std::fs::write(&exe, "the old one").unwrap();
-        let r = Release { version: release::Version(9, 9, 9), notes: vec![], url: String::new(), api: String::new(), size: 0, sum: String::new(), page: String::new() };
+        let r = Release { version: smooth_core::release::Version(9, 9, 9), notes: vec![], url: String::new(), api: String::new(), size: 0, sum: String::new(), page: String::new() };
         assert!(replace(&exe, b"not a program", &r, false).is_err());
         assert_eq!(std::fs::read_to_string(&exe).unwrap(), "the old one");
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
