@@ -41,7 +41,7 @@ fn agenda_height(st: &State) -> f32 {
 pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
     let h = &st.cfg.home;
     let mut y = PAD + 50.0 + 12.0;
-    if h.media && st.track.is_some() {
+    if st.visible_track().is_some() {
         y += 116.0 + 10.0;
     }
     if h.timer {
@@ -78,7 +78,7 @@ pub fn draw(ui: &mut Ui) {
     ui.text(&greeting(st), rect(head.x, head.y + 2.0, head.w, 26.0), 19.0, 600, c.text);
     ui.text(&capital(&long_date(st.today())), rect(head.x, head.y + 28.0, head.w, 18.0), 12.5, 400, c.dim);
 
-    if h.media && st.track.is_some() {
+    if st.visible_track().is_some() {
         media(ui, a.cut_top(116.0));
         a.cut_top(10.0);
     }
@@ -130,7 +130,7 @@ pub fn draw(ui: &mut Ui) {
 
 fn media(ui: &mut Ui, r: Rect) {
     let (st, c) = (ui.st, ui.c);
-    let Some(t) = &st.track else { return };
+    let Some(t) = st.visible_track() else { return };
     let tint = music_color(st);
     ui.p.fill_gradient(r, 18.0, &[(0.0, tint.alpha(0.26)), (1.0, tint.alpha(0.07))], true);
     let mut a = r.inset(12.0, 12.0);
