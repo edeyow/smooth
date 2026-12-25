@@ -471,6 +471,9 @@ impl App {
         if let Some(left) = running {
             let ms = left.subsec_millis() as u64 + 2;
             self.after(Tick::Second, if ms > 990 || left.is_zero() { 1 } else { ms });
+        } else if self.st.cfg.general.clock_seconds && self.visible {
+            let ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_millis()) as u64;
+            self.after(Tick::Second, 1000 - ms + 15);
         } else if home && playing {
             self.after(Tick::Second, 1000);
         }
@@ -505,6 +508,10 @@ impl App {
                 self.after(Tick::Minute, (60 - self.st.now.rem_euclid(60)) as u64 * 1000 + 20);
             }
             Tick::Second => {
+                if self.st.cfg.general.clock_seconds {
+                    self.st.now = util::local_now();
+                    self.dirty |= topic::CLOCK;
+                }
                 if self.st.timer.as_ref().is_some_and(|t| t.paused.is_none() && t.left().is_zero()) {
                     self.timer_done();
                 }

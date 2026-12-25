@@ -93,6 +93,16 @@ pub fn clock(minutes: i64, h24: bool) -> String {
     }
 }
 
+pub fn clock_seconds(local_secs: i64, h24: bool) -> String {
+    let s = local_secs.rem_euclid(DAY);
+    let (h, m, sec) = (s / 3600, s / 60 % 60, s % 60);
+    if h24 {
+        format!("{h:02}:{m:02}:{sec:02}")
+    } else {
+        format!("{}:{m:02}:{sec:02} {}", if h % 12 == 0 { 12 } else { h % 12 }, if h < 12 { "AM" } else { "PM" })
+    }
+}
+
 /// `1:05`, `1:02:03`.
 pub fn countdown(secs: i64) -> String {
     let s = secs.max(0);
