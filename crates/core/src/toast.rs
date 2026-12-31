@@ -108,7 +108,42 @@ pub fn face(xml: &str) -> Option<Face> {
 
 /// Whether it waits for an answer, as a call, an alarm and a reminder do. That takes its buttons.
 pub fn asks(xml: &str) -> bool {
-    head(xml).and_then(|t| attr(t, "scenario")).is_some_and(|s| ["alarm", "reminder", "incomingCall"].iter().any(|a| s.eq_ignore_ascii_case(a)))
+    let Some(scenario) = head(xml).and_then(|t| attr(t, "scenario")) else { return false };
+    if ["alarm", "incomingCall"].iter().any(|a| scenario.eq_ignore_ascii_case(a)) {
+        return true;
+    }
+    if !scenario.eq_ignore_ascii_case("reminder") {
+        return false;
+    }
+    // A reminder whose explicit actions are only system dismiss buttons (e.g. "Close") does not need the Windows banner.
+    let mut has_actions = false;
+    let mut rest = xml;
+    while let Some(i) = rest.find('<') {
+        rest = &rest[i + 1..];
+        if let Some((body, end)) = [("!--", "-->"), ("?", "?>"), ("![CDATA[", "]]>")].iter().find_map(|(start, end)| Some((rest.strip_prefix(start)?, end))) {
+            let Some((_, tail)) = body.split_once(end) else { break };
+            rest = tail;
+            continue;
+        }
+        let Some(end) = end_of_tag(rest) else { break };
+        let (tag, after) = (&rest[..end], &rest[end + 1..]);
+        rest = after;
+        if let Some(t) = tag.strip_prefix("input") {
+            if t.is_empty() || t.starts_with(char::is_whitespace) || t.starts_with('/') {
+                return true;
+            }
+        } else if let Some(t) = tag.strip_prefix("action") {
+            if t.starts_with(char::is_whitespace) {
+                has_actions = true;
+                let sys = attr(t, "activationType").is_some_and(|v| v.eq_ignore_ascii_case("system"));
+                let dismiss = attr(t, "arguments").is_some_and(|v| v.eq_ignore_ascii_case("dismiss"));
+                if !(sys && dismiss) {
+                    return true;
+                }
+            }
+        }
+    }
+    !has_actions
 }
 /// What the first tag says about all of it.
 fn head(xml: &str) -> Option<&str> {
@@ -427,6 +462,17 @@ mod tests {
         }
         assert_eq!(session(app, &format!("session-local_{}", "a".repeat(65))), None);
         assert_eq!(session("Other_app!App", "session-local_f2b0"), None);
+    }
+    #[test]
+    fn dismiss_only_reminders_do_not_need_windows_banner() {
+        assert!(!asks("<toast><visual/></toast>"));
+        assert!(asks(r#"<toast scenario="alarm"><visual/></toast>"#));
+        assert!(asks(r#"<toast scenario="incomingCall"><visual/></toast>"#));
+        assert!(asks(r#"<toast scenario="reminder"><visual/></toast>"#));
+        assert!(!asks(r#"<toast scenario="reminder"><actions><action activationType="system" arguments="dismiss" content="Close"/></actions></toast>"#));
+        assert!(asks(r#"<toast scenario="reminder"><actions><action activationType="system" arguments="snooze" content="Snooze"/><action activationType="system" arguments="dismiss" content="Dismiss"/></actions></toast>"#));
+        assert!(asks(r#"<toast scenario="reminder"><actions><input id="reply" type="text"/><action activationType="system" arguments="dismiss" content="Close"/></actions></toast>"#));
+        assert!(asks(r#"<toast scenario="reminder"><actions><action arguments="open" content="Open"/></actions></toast>"#));
     }
     #[test]
     fn leaves_the_rest_alone() {

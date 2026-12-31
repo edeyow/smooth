@@ -2999,7 +2999,8 @@ impl App {
                 // Pictures of people go when their messages do.
                 let notes = &self.st.notes;
                 self.st.icons.borrow_mut().retain(|k, _| k.strip_prefix(FACE).is_none_or(|p| notes.iter().any(|n| n.face.as_ref().is_some_and(|f| f.path == p))));
-                let fresh: Vec<_> = self.st.notes.iter().filter(|n| new.contains(&n.id) && !self.st.mutes(n)).cloned().collect();
+                let hides = self.st.cfg.hides_banners() && !self.run.trial && !self.run.hands_off;
+                let fresh: Vec<_> = self.st.notes.iter().filter(|n| new.contains(&n.id) && !self.st.mutes(n) && !(hides && n.asks)).cloned().collect();
                 for n in fresh.into_iter().rev() {
                     self.toast(n);
                 }
